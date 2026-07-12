@@ -1,0 +1,15 @@
+# python
+venv/
+__pycache__/
+*.pyc
+*.egg-info/
+
+# secrets
+.env
+
+# runtime
+logs/
+
+# macOS / exFAT metadata
+.DS_Store
+._*

@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>MRF Tyres — Warranty Claims AI Demo</title>
+  <script src="https://unpkg.com/@daily-co/daily-js"></script>
+  <style>
+    :root {
+      --mrf-red: #cc0000;
+      --mrf-dark: #1a1a2e;
+      --mrf-card: #16213e;
+      --mrf-accent: #0f3460;
+      --green: #00c853;
+      --orange: #ff9800;
+      --text: #e0e0e0;
+      --subtext: #9e9e9e;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--mrf-dark);
+      color: var(--text);
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 20px;
+    }
+
+    /* ── Header ── */
+    header {
+      width: 100%; max-width: 900px;
+      display: flex; align-items: center; gap: 16px;
+      padding: 16px 0 24px;
+      border-bottom: 2px solid var(--mrf-red);
+      margin-bottom: 24px;
+    }
+    .logo { font-size: 28px; font-weight: 900; color: var(--mrf-red); letter-spacing: 2px; }
+    .header-title { font-size: 14px; color: var(--subtext); }
+    .header-title strong { display: block; font-size: 18px; color: var(--text); }
+    .status-badge {
+      margin-left: auto;
+      padding: 6px 14px; border-radius: 20px;
+      font-size: 13px; font-weight: 600; letter-spacing: 0.5px;
+      background: #333; color: var(--subtext);
+      transition: all 0.3s;
+    }
+    .status-badge.active { background: #00c85322; color: var(--green); border: 1px solid var(--green); }
+    .status-badge.ended  { background: #cc000022; color: #ff6b6b;    border: 1px solid #ff6b6b; }
+
+    /* ── Main grid ── */
+    .grid { display: grid; grid-template-columns: 1fr 340px; gap: 20px; width: 100%; max-width: 900px; }
+    @media (max-width: 700px) { .grid { grid-template-columns: 1fr; } }
+
+    /* ── Cards ── */
+    .card {
+      background: var(--mrf-card);
+      border-radius: 12px; padding: 20px;
+      border: 1px solid #ffffff12;
+    }
+    .card-title {
+      font-size: 11px; text-transform: uppercase; letter-spacing: 1.5px;
+      color: var(--subtext); margin-bottom: 14px;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .card-title::after {
+      content: ''; flex: 1; height: 1px; background: #ffffff12;
+    }
+
+    /* ── Start form ── */
+    .form-group { margin-bottom: 14px; }
+    label { font-size: 13px; color: var(--subtext); display: block; margin-bottom: 6px; }
+    input, select {
+      width: 100%; padding: 10px 14px; border-radius: 8px;
+      background: #0d1117; border: 1px solid #ffffff20;
+      color: var(--text); font-size: 14px; outline: none;
+      transition: border 0.2s;
+    }
+    input:focus, select:focus { border-color: var(--mrf-red); }
+    .btn-start {
+      width: 100%; padding: 14px;
+      background: var(--mrf-red); color: white;
+      border: none; border-radius: 8px; font-size: 16px; font-weight: 600;
+      cursor: pointer; transition: background 0.2s, transform 0.1s;
+      margin-top: 4px;
+    }
+    .btn-start:hover { background: #aa0000; }
+    .btn-start:active { transform: scale(0.98); }
+    .btn-start:disabled { background: #555; cursor: not-allowed; }
+    .btn-end {
+      width: 100%; padding: 14px;
+      background: #333; color: #ff6b6b;
+      border: 1px solid #ff6b6b; border-radius: 8px; font-size: 16px; font-weight: 600;
+      cursor: pointer; transition: background 0.2s, transform 0.1s;
+      margin-top: 8px; display: none;
+    }
+    .btn-end:hover { background: #cc000033; }
+    .btn-end:active { transform: scale(0.98); }
+    .btn-end.visible { display: block; }
+
+    /* ── Transcript ── */
+    #transcript {
+      height: 340px; overflow-y: auto;
+      display: flex; flex-direction: column; gap: 10px;
+      padding-right: 4px;
+    }
+    #transcript::-webkit-scrollbar { width: 4px; }
+    #transcript::-webkit-scrollbar-thumb { background: #333; border-radius: 2px; }
+
+    .bubble {
+      padding: 10px 14px; border-radius: 10px;
+      font-size: 14px; line-height: 1.5; max-width: 90%;
+      animation: fadeIn 0.25s ease;
+    }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+    .bubble.agent {
+      background: #0f3460; color: #e0e0e0; align-self: flex-start;
+      border-bottom-left-radius: 2px;
+    }
+    .bubble.customer {
+      background: #1b4332; color: #a7f3d0; align-self: flex-end;
+      border-bottom-right-radius: 2px;
+    }
+    .bubble-label { font-size: 10px; opacity: 0.6; margin-bottom: 2px; }
+
+    .empty-state {
+      flex: 1; display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      color: var(--subtext); gap: 8px; font-size: 13px;
+    }
+    .empty-state .icon { font-size: 32px; }
+
+    /* ── Collected fields ── */
+    .field-row {
+      display: flex; justify-content: space-between; align-items: flex-start;
+      padding: 8px 0; border-bottom: 1px solid #ffffff08;
+      font-size: 13px; gap: 8px;
+    }
+    .field-row:last-child { border-bottom: none; }
+    .field-label { color: var(--subtext); white-space: nowrap; }
+    .field-value { color: var(--text); text-align: right; font-weight: 500; }
+    .field-value.pending { color: #555; font-style: italic; }
+    .field-dot {
+      width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; margin-top: 4px;
+      background: #333; transition: background 0.3s;
+    }
+    .field-dot.filled { background: var(--green); }
+
+    /* ── Outcome card ── */
+    #outcome-card { display: none; margin-top: 20px; }
+    #outcome-card.show { display: block; }
+    .outcome-inner {
+      text-align: center; padding: 24px;
+      border-radius: 10px; border: 2px solid;
+    }
+    .outcome-inner.approved     { border-color: var(--green);  background: #00c85310; }
+    .outcome-inner.inspection   { border-color: var(--orange); background: #ff980010; }
+    .outcome-inner.expired      { border-color: #ff6b6b;       background: #cc000010; }
+    .outcome-emoji { font-size: 40px; margin-bottom: 10px; }
+    .outcome-title { font-size: 20px; font-weight: 700; margin-bottom: 8px; }
+    .outcome-msg { font-size: 14px; line-height: 1.6; color: var(--subtext); }
+
+    /* ── Audio visualiser pulse ── */
+    .pulse { display: none; align-items: center; gap: 4px; height: 20px; }
+    .pulse.active { display: flex; }
+    .pulse span {
+      width: 4px; height: 100%; background: var(--mrf-red); border-radius: 2px;
+      animation: pulse-bar 0.8s ease-in-out infinite;
+    }
+    .pulse span:nth-child(2) { animation-delay: 0.1s; }
+    .pulse span:nth-child(3) { animation-delay: 0.2s; }
+    .pulse span:nth-child(4) { animation-delay: 0.3s; }
+    @keyframes pulse-bar {
+      0%, 100% { transform: scaleY(0.3); } 50% { transform: scaleY(1); }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="logo">MRF</div>
+  <div class="header-title">
+    <span>Tyre Warranty Claims</span>
+    <strong>AI Voice Agent Demo</strong>
+  </div>
+  <div id="status-badge" class="status-badge">● Idle</div>
+</header>
+
+<div class="grid">
+
+  <!-- Left column: transcript + start form -->
+  <div style="display:flex; flex-direction:column; gap:20px;">
+
+    <!-- Transcript -->
+    <div class="card">
+      <div class="card-title">
+        Live Conversation
+        <div id="pulse" class="pulse"><span></span><span></span><span></span><span></span></div>
+      </div>
+      <div id="transcript">
+        <div class="empty-state">
+          <div class="icon">🎙️</div>
+          <div>Start a demo call to see the live transcript</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Outcome -->
+    <div id="outcome-card">
+      <div id="outcome-inner" class="outcome-inner">
+        <div id="outcome-emoji" class="outcome-emoji"></div>
+        <div id="outcome-title" class="outcome-title"></div>
+        <div id="outcome-msg" class="outcome-msg"></div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Right column: form + collected data -->
+  <div style="display:flex; flex-direction:column; gap:20px;">
+
+    <!-- Start form -->
+    <div class="card" id="form-card">
+      <div class="card-title">Demo Setup</div>
+      <div class="form-group">
+        <label>Customer Name</label>
+        <input type="text" id="customer-name" value="Rajesh Kumar" />
+      </div>
+      <div class="form-group">
+        <label>Preferred Language</label>
+        <select id="customer-lang">
+          <option value="hi">Hindi</option>
+          <option value="ta">Tamil</option>
+          <option value="en">English</option>
+        </select>
+      </div>
+      <button class="btn-start" id="btn-start" onclick="startCall()">
+        📞 Start Demo Call
+      </button>
+      <button class="btn-end" id="btn-end" onclick="hangUp()">
+        📵 End Call
+      </button>
+    </div>
+
+    <!-- Collected fields -->
+    <div class="card">
+      <div class="card-title">Collected Data</div>
+      <div id="fields">
+        <div class="field-row">
+          <div class="field-dot" id="dot-identity"></div>
+          <div class="field-label">Identity</div>
+          <div class="field-value pending" id="val-identity">Pending…</div>
+        </div>
+        <div class="field-row">
+          <div class="field-dot" id="dot-purchase_date"></div>
+          <div class="field-label">Purchase Date</div>
+          <div class="field-value pending" id="val-purchase_date">Pending…</div>
+        </div>
+        <div class="field-row">
+          <div class="field-dot" id="dot-dealer_name"></div>
+          <div class="field-label">Dealer</div>
+          <div class="field-value pending" id="val-dealer_name">Pending…</div>
+        </div>
+        <div class="field-row">
+          <div class="field-dot" id="dot-tyre_model"></div>
+          <div class="field-label">Tyre Model</div>
+          <div class="field-value pending" id="val-tyre_model">Pending…</div>
+        </div>
+        <div class="field-row">
+          <div class="field-dot" id="dot-complaint_description"></div>
+          <div class="field-label">Complaint</div>
+          <div class="field-value pending" id="val-complaint_description">Pending…</div>
+        </div>
+        <div class="field-row">
+          <div class="field-dot" id="dot-km_driven"></div>
+          <div class="field-label">KM Driven</div>
+          <div class="field-value pending" id="val-km_driven">Pending…</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+  let callFrame = null;
+  let eventSource = null;
+  let sessionId = null;
+  // Keep a reference to all remote <audio> elements so we can clean them up
+  const remoteAudioEls = [];
+
+  // Helper: extract a readable message from any error type
+  function errMsg(err) {
+    if (!err) return 'Unknown error';
+    if (typeof err === 'string') return err;
+    if (err.message) return err.message;
+    if (err.errorMsg) return err.errorMsg;  // Daily.co error format
+    if (err.error) return JSON.stringify(err.error);
+    return JSON.stringify(err);
+  }
+
+  async function startCall() {
+    const name = document.getElementById('customer-name').value.trim() || 'Customer';
+    const lang = document.getElementById('customer-lang').value;
+    const btn = document.getElementById('btn-start');
+
+    btn.disabled = true;
+    btn.textContent = '⏳ Connecting…';
+
+    try {
+      // 1. Create session on server
+      const res = await fetch('/start-call', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          customer_name: name,
+          customer_language: lang,
+          client_config: 'mrf_warranty',
+        }),
+      });
+
+      if (!res.ok) {
+        const body = await res.text();
+        throw new Error(`Server error ${res.status}: ${body}`);
+      }
+      const data = await res.json();
+      sessionId = data.session_id;
+
+      // 2. Join Daily room — use createCallObject() for audio-only (no iframe/UI needed)
+      //    This is the correct Daily.co API for programmatic audio-only calls
+      if (!window.DailyIframe) {
+        throw new Error('Daily.co SDK not loaded. Check your internet connection.');
+      }
+      callFrame = window.DailyIframe.createCallObject({
+        audioSource: true,
+        videoSource: false,
+      });
+
+      // Listen for Daily.co errors
+      callFrame.on('error', (e) => {
+        console.error('Daily error:', e);
+        alert('Call error: ' + errMsg(e));
+        endCall();
+      });
+
+      // ── CRITICAL: createCallObject() does NOT auto-play remote audio. ──────
+      // Unlike createFrame(), we must manually attach each remote audio track
+      // to an <audio> element so the browser actually plays the bot's voice.
+      callFrame.on('track-started', (event) => {
+        const p = event.participant;
+        if (!p || p.local) return;          // ignore our own mic track
+        if (event.track.kind !== 'audio') return;
+
+        console.log('Remote audio track started from:', p.user_name || p.user_id);
+        const audio = document.createElement('audio');
+        audio.autoplay   = true;
+        audio.playsInline = true;
+        audio.muted      = false;
+        audio.srcObject  = new MediaStream([event.track]);
+        // Hidden but present in the DOM (required for some browsers to play)
+        audio.style.display = 'none';
+        document.body.appendChild(audio);
+        remoteAudioEls.push(audio);
+
+        audio.play().then(() => {
+          console.log('Bot audio playing ✓');
+        }).catch((e) => {
+          console.error('Audio play blocked by browser:', e);
+          // Show a click-to-unmute banner if autoplay is blocked
+          showUnmuteHint();
+        });
+      });
+
+      callFrame.on('track-stopped', (event) => {
+        if (!event.participant || event.participant.local) return;
+        // Clean up stopped audio tracks
+        remoteAudioEls.forEach(el => {
+          if (el.srcObject) {
+            const tracks = el.srcObject.getTracks();
+            if (tracks.includes(event.track)) {
+              el.srcObject = null;
+            }
+          }
+        });
+      });
+
+      await callFrame.join({ url: data.room_url });
+
+      // 3. Subscribe to SSE for live transcript
+      subscribeToEvents(sessionId);
+
+      // UI update
+      setStatus('active', '● Live');
+      document.getElementById('pulse').classList.add('active');
+      btn.textContent = '🔴 Call in Progress…';
+      document.getElementById('btn-end').classList.add('visible');
+
+      // Clear transcript placeholder
+      document.getElementById('transcript').innerHTML = '';
+
+    } catch (err) {
+      console.error('startCall error:', err);
+      alert('Failed to start call: ' + errMsg(err));
+      btn.disabled = false;
+      btn.textContent = '📞 Start Demo Call';
+    }
+  }
+
+  function subscribeToEvents(sid) {
+    if (eventSource) eventSource.close();
+    eventSource = new EventSource(`/events/${sid}`);
+
+    eventSource.onmessage = (e) => {
+      const event = JSON.parse(e.data);
+      handleEvent(event);
+    };
+
+    eventSource.onerror = () => {
+      console.warn('SSE disconnected');
+    };
+  }
+
+  function handleEvent(event) {
+    switch (event.type) {
+      case 'transcript_turn':
+        addBubble(event.speaker, event.text);
+        break;
+
+      case 'fields_updated':
+        updateFields(event.fields);
+        break;
+
+      case 'call_outcome':
+        // Populate collected data fields from the outcome before showing the card
+        if (event.outcome && event.outcome.collected_data) {
+          updateFields(event.outcome.collected_data);
+        }
+        showOutcome(event.outcome);
+        endCall();
+        break;
+
+      case 'error':
+        console.error('Agent error:', event.message);
+        break;
+    }
+  }
+
+  function addBubble(speaker, text) {
+    const t = document.getElementById('transcript');
+    const div = document.createElement('div');
+    div.className = `bubble ${speaker}`;
+    div.innerHTML = `
+      <div class="bubble-label">${speaker === 'agent' ? '🤖 AI Agent' : '👤 Customer'}</div>
+      ${escapeHtml(text)}
+    `;
+    t.appendChild(div);
+    t.scrollTop = t.scrollHeight;
+  }
+
+  function updateFields(fields) {
+    const fieldMap = {
+      identity_confirmed:       'identity',
+      purchase_date:            'purchase_date',
+      dealer_name:              'dealer_name',
+      tyre_model:               'tyre_model',
+      complaint_description:    'complaint_description',
+      km_driven:                'km_driven',
+    };
+
+    for (const [key, uiKey] of Object.entries(fieldMap)) {
+      if (fields[key] != null) {
+        const val = document.getElementById(`val-${uiKey}`);
+        const dot = document.getElementById(`dot-${uiKey}`);
+        if (val) {
+          val.textContent = String(fields[key]);
+          val.classList.remove('pending');
+        }
+        if (dot) dot.classList.add('filled');
+      }
+    }
+  }
+
+  function showOutcome(outcome) {
+    const card = document.getElementById('outcome-card');
+    const inner = document.getElementById('outcome-inner');
+    const emoji = document.getElementById('outcome-emoji');
+    const title = document.getElementById('outcome-title');
+    const msg = document.getElementById('outcome-msg');
+
+    const configs = {
+      approved:             { cls: 'approved',   e: '✅', t: 'Claim Approved!' },
+      inspection_required:  { cls: 'inspection', e: '🔍', t: 'Inspection Required' },
+      warranty_expired:     { cls: 'expired',    e: '❌', t: 'Warranty Expired' },
+      incomplete:           { cls: 'expired',    e: '⚠️', t: 'Call Incomplete' },
+    };
+
+    const cfg = configs[outcome.result] || { cls: 'expired', e: 'ℹ️', t: outcome.result };
+    inner.className = `outcome-inner ${cfg.cls}`;
+    emoji.textContent = cfg.e;
+    title.textContent = cfg.t;
+    msg.textContent = outcome.message || '';
+
+    card.classList.add('show');
+    card.scrollIntoView({ behavior: 'smooth' });
+  }
+
+  // hangUp() — End Call button handler.
+  // ONLY leaves the Daily room. The SSE stream stays open so the browser
+  // can receive fields_updated + call_outcome that the server sends after
+  // running the 1-2s Groq field extraction. Full cleanup happens when
+  // call_outcome SSE event arrives (see handleEvent → 'call_outcome').
+  function hangUp() {
+    document.getElementById('btn-end').classList.remove('visible');
+    const btn = document.getElementById('btn-start');
+    btn.textContent = '⏳ Processing result…';
+    btn.disabled = true;
+    if (callFrame) {
+      callFrame.leave().catch(() => {});
+      setTimeout(() => {
+        if (callFrame) { callFrame.destroy().catch(() => {}); callFrame = null; }
+      }, 500);
+    } else {
+      endCall();
+    }
+  }
+
+  function showUnmuteHint() {
+    // Shown when browser blocks autoplay — user must click to resume audio
+    if (document.getElementById('unmute-hint')) return;
+    const hint = document.createElement('div');
+    hint.id = 'unmute-hint';
+    hint.style.cssText = 'position:fixed;bottom:20px;left:50%;transform:translateX(-50%);' +
+      'background:#cc0000;color:#fff;padding:12px 24px;border-radius:8px;font-size:15px;' +
+      'font-weight:600;cursor:pointer;z-index:9999;box-shadow:0 4px 12px #0008';
+    hint.textContent = '🔊 Click here to hear the agent';
+    hint.onclick = () => {
+      remoteAudioEls.forEach(el => el.play().catch(() => {}));
+      hint.remove();
+    };
+    document.body.appendChild(hint);
+  }
+
+  function endCall() {
+    setStatus('ended', '● Ended');
+    document.getElementById('pulse').classList.remove('active');
+    document.getElementById('btn-end').classList.remove('visible');
+    // Remove the unmute hint if visible
+    const hint = document.getElementById('unmute-hint');
+    if (hint) hint.remove();
+    // Stop and remove all remote audio elements
+    remoteAudioEls.forEach(el => { el.pause(); el.srcObject = null; el.remove(); });
+    remoteAudioEls.length = 0;
+    const btn = document.getElementById('btn-start');
+    btn.disabled = false;
+    btn.textContent = '📞 Start New Demo Call';
+    if (callFrame) {
+      callFrame.destroy().catch(() => {});
+      callFrame = null;
+    }
+    if (eventSource) { eventSource.close(); eventSource = null; }
+  }
+
+  function setStatus(cls, text) {
+    const b = document.getElementById('status-badge');
+    b.className = `status-badge ${cls}`;
+    b.textContent = text;
+  }
+
+  function escapeHtml(str) {
+    return str
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+</script>
+</body>
+</html>
